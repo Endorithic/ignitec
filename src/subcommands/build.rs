@@ -7,7 +7,7 @@ use std::process;
 use anyhow::Context;
 use clap::Args;
 
-use crate::common::directories::ProjectStructure;
+use crate::common::{directories::ProjectStructure, manifest::Manifest};
 use crate::info;
 use crate::logger::Logger;
 use crate::warn;
@@ -46,6 +46,7 @@ fn compile_into(
     source_dir: &path::Path,
     include_dir: &path::Path,
     object_dir: &path::Path,
+    manifest: &Manifest,
 ) -> anyhow::Result<()> {
     fs::create_dir_all(object_dir).context("Could not create object directory")?;
 
@@ -63,6 +64,7 @@ fn compile_into(
                 &entry_path,
                 include_dir,
                 &object_dir.join(entry.file_name()),
+                manifest,
             )?;
             continue;
         }
@@ -85,18 +87,22 @@ fn compile_into(
         output.set_extension("o");
 
         info!(logger, "Compiling file: {:?}", entry_path);
-        let status: process::ExitStatus = process::Command::new("clang++")
+        let status: process::ExitStatus = process::Command::new(&manifest.build.compiler)
             .arg(format!("-I{}", include_dir.to_str().unwrap_or("include/")))
             .arg("-c")
             .arg(entry.path())
-            .arg("-std=c++23")
+            .arg(format!("-std={}", manifest.build.standard))
             .arg("-o")
             .arg(&output)
             .status()
             .context("Failed to compile file")?;
 
         if !status.success() {
-            anyhow::bail!("clang++ failed while compiling {:?}", entry_path);
+            anyhow::bail!(
+                "{} failed while compiling {:?}",
+                manifest.build.compiler,
+                entry_path
+            );
         }
     }
 
@@ -143,9 +149,10 @@ fn link_objects(
     logger: &mut Logger,
     object_dir: &path::Path,
     destination: &path::Path,
-    application_name: &ffi::OsStr,
+    manifest: &Manifest,
 ) -> anyhow::Result<()> {
-    let mut command: process::Command = process::Command::new("clang++");
+    let mut command: process::Command = process::Command::new(&manifest.build.compiler);
+    let application_name: &ffi::OsStr = ffi::OsStr::new(&manifest.project.name);
 
     link_dir(logger, object_dir, &mut command)?;
 
@@ -167,7 +174,9 @@ fn link_objects(
 pub fn build(logger: &mut Logger, _args: &BuildArgs) -> anyhow::Result<()> {
     let project_dir: path::PathBuf =
         env::current_dir().context("Failed to get project directory")?;
-    let project_structure: ProjectStructure = ProjectStructure::from_root(project_dir)?;
+
+    let project_structure: ProjectStructure = ProjectStructure::from_root(&project_dir)?;
+    let project_manifest: Manifest = Manifest::parse(&project_structure.project_root)?;
 
     let profiled_object_dir: path::PathBuf = project_structure.get_profiled_object("debug");
     let profiled_target_dir: path::PathBuf = project_structure.get_profiled_target("debug");
@@ -178,18 +187,14 @@ pub fn build(logger: &mut Logger, _args: &BuildArgs) -> anyhow::Result<()> {
         &project_structure.source_directory,
         &project_structure.include_directory,
         &profiled_object_dir,
+        &project_manifest,
     )?;
-
-    let application_name: &ffi::OsStr = project_structure
-        .project_root
-        .file_name()
-        .unwrap_or(ffi::OsStr::new("app"));
 
     link_objects(
         logger,
         &profiled_object_dir,
         &profiled_target_dir,
-        application_name,
+        &project_manifest,
     )?;
 
     Ok(())

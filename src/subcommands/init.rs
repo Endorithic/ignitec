@@ -79,6 +79,16 @@ pub fn init(logger: &mut Logger, args: &InitArgs) -> anyhow::Result<()> {
     )
     .context("Failed to write `src/main.cpp`")?;
 
+    info!(logger, "Writing manifest file");
+    fs::write(
+        project_dir.join("ignitec.toml"),
+        format!(
+            "[project]\nname = \"{}\"\n\n[build]\ncompiler = \"clang++\"\nstandard = \"c++23\"\n",
+            args.name
+        ),
+    )
+    .context("Failed to write manifest file.")?;
+
     if args.clangd {
         info!(logger, "Writing `.clangd`");
         fs::write(
