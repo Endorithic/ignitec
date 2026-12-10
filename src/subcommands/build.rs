@@ -92,6 +92,7 @@ fn compile_into(
             .arg("-c")
             .arg(entry.path())
             .arg(format!("-std={}", manifest.build.standard))
+            .args(manifest.build.flags.as_deref().unwrap_or_default())
             .arg("-o")
             .arg(&output)
             .status()

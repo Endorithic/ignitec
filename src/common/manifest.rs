@@ -27,6 +27,8 @@ pub struct Build {
     pub standard: String,
     /// The compiler to use during compilation
     pub compiler: String,
+    /// Extra compiler flags to use during compilation
+    pub flags: Option<Vec<String>>,
 }
 
 impl Manifest {
